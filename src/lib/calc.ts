@@ -98,6 +98,16 @@ export function comprasDaFatura(cartaoId: Id, compras: Compra[], mes: Mes): Linh
   );
 }
 
+/** Marca, no externoId, as linhas que a regra da fatura põe (não são gastos). */
+export const LINHA_DA_FATURA = "|fatura|";
+
+/**
+ * Linha da fatura (saldo anterior, pagamentos, crédito, encargos), e não
+ * compra. Também as do modelo antigo ("saldo não pago", "ajuste para o total").
+ */
+export const ehLinhaDaFatura = (c: Pick<Compra, "externoId">) =>
+  /\|(fatura|saldo-anterior|ajuste-oficial)\|/.test(c.externoId ?? "");
+
 /**
  * Em qual fatura cai uma compra feita na data informada.
  * Depois do fechamento, vai para a fatura seguinte. Quando o vencimento
@@ -558,7 +568,9 @@ export function gastosPorCategoria(dados: Dados, perfilId: Id, mes: Mes): GastoC
   const distribuir = (item: ItemMes, valor: number) => {
     if (item.refTipo !== "fatura") return somar(item.categoria, valor);
     // Só as compras: o estorno já está descontado do valor da fatura.
-    const linhas = comprasDaFatura(item.refId, dados.compras, mes).filter((l) => l.valor > 0);
+    const linhas = comprasDaFatura(item.refId, dados.compras, mes).filter(
+      (l) => l.valor > 0 && !ehLinhaDaFatura(l.compra),
+    );
     const total = soma(linhas.map((l) => l.valor));
     if (total <= 0) return somar("outros", valor);
     let restante = valor;

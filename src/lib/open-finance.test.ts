@@ -1,3 +1,4 @@
+import { gastosDoPeriodo } from "./analises";
 import { describe, expect, it } from "vitest";
 import { limiteDoCartao, movimentoAvulso, faturaDoMes } from "./calc";
 import { saldoCarteira } from "./calc-extra";
@@ -8,7 +9,6 @@ import {
   deslocamentoDoRotulo,
   emReais,
   paraVoceMesmo,
-  saldoNaoPago,
   categoriaDoMcc,
   entreContasDoDono,
   nomeBonito,
@@ -740,7 +740,7 @@ describe("Open Finance", () => {
       // Rodar de novo não repete o ajuste.
       aplicar();
       expect(
-        d.compras.filter((c) => c.descricao.startsWith("Ajuste")),
+        d.compras.filter((c) => c.externoId?.includes("|fatura|")),
       ).toHaveLength(1);
       expect(faturaDoMes(id, d.compras, "2026-12")).toBe(7_000);
     });
@@ -765,6 +765,62 @@ describe("Open Finance", () => {
       );
 
       expect(faturaDoMes(d.cartoes[0].id, d.compras, "2026-12")).toBe(0);
+    });
+
+    it("pagamento adiantado: fatura em zero, crédito na seguinte, e nada disso vira gasto", () => {
+      const d = base();
+      const conta = cartaoSemFechamento("2026-11-09");
+      const pagamento = tx({
+        id: "pg",
+        date: "2026-11-27",
+        amount: 300,
+        type: "CREDIT",
+        description: "Pagamento recebido",
+        // O banco liga o pagamento à fatura que ele paga (já vencida).
+        creditCardMetadata: { billId: "F1" },
+      });
+      const aplicar = () =>
+        aplicarOpenFinance(
+          d,
+          conexao([
+            {
+              conta,
+              transacoes: [
+                compra("a", "2026-10-10", 100, "2026-11", {
+                  creditCardMetadata: {
+                    billForecastDate: "2026-11",
+                    billId: "F1",
+                  },
+                }),
+                compra("b", "2026-11-10", 120, "2026-12"),
+                pagamento,
+                compra("c", "2026-12-10", 50, "2027-01"),
+              ],
+              faturas: [{ id: "F1", dueDate: "2026-11-09", totalAmount: 100 }],
+            },
+          ]),
+          "2026-11-28",
+        );
+      aplicar();
+      aplicar(); // de novo: as linhas da fatura não se repetem
+      const id = d.cartoes[0].id;
+      // Dezembro: 100 da anterior − 300 pagos + 120 = −80 → zero, 80 de crédito.
+      expect(faturaDoMes(id, d.compras, "2026-11")).toBe(10_000);
+      expect(faturaDoMes(id, d.compras, "2026-12")).toBe(0);
+      // Janeiro: 80 de crédito − 50 de compras: também zero (sobram 30).
+      expect(faturaDoMes(id, d.compras, "2027-01")).toBe(0);
+      expect(
+        d.compras.filter((c) => c.externoId?.includes("|fatura|")),
+      ).toHaveLength(4);
+      // Nas análises, só as compras contam.
+      const gastos = gastosDoPeriodo(d, d.cartoes[0].perfilId, [
+        "2026-10",
+        "2026-11",
+        "2026-12",
+      ]);
+      expect(gastos.map((g) => g.valor).sort()).toEqual(
+        [10_000, 12_000, 5_000].sort(),
+      );
     });
 
     it('Inter: "PAGAMENTO ON LINE" é pagamento, mesmo classificado como compra', () => {
@@ -1031,7 +1087,7 @@ describe("Pix para você mesmo pelo cartão", () => {
   });
 });
 
-describe("fatura: moeda e saldo anterior", () => {
+describe("fatura: moeda", () => {
   it("compra internacional usa o valor em reais", () => {
     const t = {
       id: "1",
@@ -1046,92 +1102,6 @@ describe("fatura: moeda e saldo anterior", () => {
     expect(
       emReais({ ...t, amount: -15.2, type: "CREDIT" as const }).amount,
     ).toBe(-82.5);
-  });
-
-  it("o que ficou sem pagar da fatura vencida vai para a seguinte", () => {
-    const pagamento = (valor: number) => ({
-      id: String(valor),
-      date: "2026-11-04",
-      description: "Pagamento recebido",
-      amount: -valor,
-      type: "CREDIT" as const,
-    });
-    const saldo = saldoNaoPago(
-      [
-        { dueDate: "2026-11-09", totalAmount: 1200.2604 },
-        { dueDate: "2026-10-07", totalAmount: 900.1 },
-      ],
-      [pagamento(700.56), pagamento(400)],
-      () => "2026-12",
-      "2026-11-12",
-    );
-    expect(saldo).toMatchObject({
-      mes: "2026-11",
-      proxima: "2026-12",
-      valor: 9_970,
-      rotulo: "nov/26",
-    });
-  });
-
-  it("fatura vencida com total zero não gera saldo (o banco informou mal)", () => {
-    const pago = {
-      id: "p",
-      date: "2026-11-04",
-      description: "Pagamento recebido",
-      amount: -300,
-      type: "CREDIT" as const,
-    };
-    expect(
-      saldoNaoPago(
-        [{ dueDate: "2026-11-09", totalAmount: 0 }],
-        [pago],
-        () => "2026-12",
-        "2026-11-12",
-      ),
-    ).toBeNull();
-  });
-
-  it("pago a mais na fatura vencida abate a seguinte", () => {
-    const pago = {
-      id: "p",
-      date: "2026-11-04",
-      description: "Pagamento recebido",
-      amount: -1500,
-      type: "CREDIT" as const,
-    };
-    const saldo = saldoNaoPago(
-      [{ dueDate: "2026-11-09", totalAmount: 1200.26 }],
-      [pago],
-      () => "2026-12",
-      "2026-11-12",
-    );
-    expect(saldo).toMatchObject({ proxima: "2026-12", valor: -29_974 });
-  });
-
-  it("fatura paga inteira, ou que ainda não venceu, não deixa saldo", () => {
-    const pago = {
-      id: "p",
-      date: "2026-11-04",
-      description: "Pagamento recebido",
-      amount: -1200.26,
-      type: "CREDIT" as const,
-    };
-    expect(
-      saldoNaoPago(
-        [{ dueDate: "2026-11-09", totalAmount: 1200.26 }],
-        [pago],
-        () => "2026-12",
-        "2026-11-12",
-      ),
-    ).toBeNull();
-    expect(
-      saldoNaoPago(
-        [{ dueDate: "2026-11-20", totalAmount: 1200.26 }],
-        [],
-        () => "2026-12",
-        "2026-11-12",
-      ),
-    ).toBeNull();
   });
 });
 

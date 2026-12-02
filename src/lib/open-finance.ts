@@ -18,8 +18,10 @@ import {
   ajusteParaDisponivel,
   chaveLancamento,
   comprasDaFatura,
+  ehLinhaDaFatura,
   faturaDoMes,
   indexarLancamentos,
+  LINHA_DA_FATURA,
   mesPrimeiraFatura,
   ocorreNoMes,
   rendaNoMes,
@@ -28,7 +30,11 @@ import {
 import { saldoCarteira } from "./calc-extra";
 import { PARA_VOCE, sugerirCategoria } from "./categorias";
 import { novoId } from "./dados/backend";
-import type { LancamentoDoCartao } from "./fatura-do-cartao";
+import {
+  type FaturaCalculada,
+  faturasDoCartao,
+  type LancamentoDoCartao,
+} from "./fatura-do-cartao";
 import { addMes } from "./meses";
 import type {
   Carteira,
@@ -840,79 +846,64 @@ export function fechamentoPelasCompras(
   return { dia: dia(somarDias(primeiraAberta, -1)), certo: false };
 }
 
-const MESES = [
-  "jan",
-  "fev",
-  "mar",
-  "abr",
-  "mai",
-  "jun",
-  "jul",
-  "ago",
-  "set",
-  "out",
-  "nov",
-  "dez",
-];
-
 /**
- * Quanto da última fatura fechada (já vencida) ficou sem pagar. Os pagamentos
- * dela são os que caem na fatura seguinte. Null quando foi paga inteira (ou
- * quase: diferença de até R$ 1) ou quando o banco não manda as faturas.
+ * O que a fatura tem além das compras, em linhas próprias, para a soma do app
+ * dar o total da regra do banco: o saldo da fatura anterior menos os
+ * pagamentos do ciclo, o crédito que passa para a seguinte (total negativo)
+ * e, na fatura fechada, os encargos e ajustes que só o total oficial mostra.
+ * Refeitas a cada busca; as linhas do modelo antigo saem.
  */
-/** A fatura fechada mais recente (o banco só informa as fechadas), em centavos. */
-export function ultimaFaturaFechada(
-  faturas: FaturaOficial[],
-): { mes: Mes; total: number; vencimento: string } | null {
-  const ultima = faturas
-    .filter((f) => f.dueDate && Number.isFinite(f.totalAmount))
-    .sort((a, b) => data(b.dueDate).localeCompare(data(a.dueDate)))[0];
-  // Total zero vale: é a fatura paga toda antes de fechar (pagamento adiantado).
-  if (!ultima || ultima.totalAmount < 0) return null;
-  return {
-    mes: data(ultima.dueDate).slice(0, 7),
-    total: centavos(ultima.totalAmount),
-    vencimento: data(ultima.dueDate),
-  };
-}
-
-export function saldoNaoPago(
-  faturas: FaturaOficial[],
-  pagamentos: TransacaoPluggy[],
-  mesDaFatura: (t: TransacaoPluggy) => Mes,
-  hoje: string,
-): {
-  mes: Mes;
-  proxima: Mes;
-  valor: number;
-  vencimento: string;
-  rotulo: string;
-} | null {
-  const vencidas = faturas
-    .filter(
-      (f) =>
-        // Total zero não é confiável (Mercado Pago): fica de fora.
-        f.dueDate && data(f.dueDate) < hoje && f.totalAmount > 0,
-    )
-    .sort((a, b) => data(b.dueDate).localeCompare(data(a.dueDate)));
-  const ultima = vencidas[0];
-  if (!ultima) return null;
-  const mes = data(ultima.dueDate).slice(0, 7);
-  const proxima = addMes(mes, 1);
-  const pago = pagamentos
-    .filter((t) => mesDaFatura(t) === proxima)
-    .reduce((s, t) => s + Math.abs(centavos(t.amount)), 0);
-  // Positivo: ficou sem pagar. Negativo: pagou a mais, e o excesso abate a fatura seguinte.
-  const valor = centavos(ultima.totalAmount) - pago;
-  if (Math.abs(valor) <= 100) return null;
-  const [ano, m] = mes.split("-");
-  return {
-    mes,
-    proxima,
-    valor,
-    vencimento: data(ultima.dueDate),
-    rotulo: `${MESES[Number(m) - 1]}/${ano.slice(2)}`,
-  };
+function aplicarLinhasDaFatura(
+  banco: Dados,
+  cartao: Cartao,
+  contaId: string,
+  faturas: FaturaCalculada[],
+) {
+  if (!faturas.length) return;
+  const desde = faturas[0].mes;
+  const doCartao = (c: Compra) => c.cartaoId === cartao.id;
+  // Modelo antigo (saldo não pago e ajuste para o total oficial) e as linhas
+  // da busca anterior, nos meses que a busca cobre.
+  banco.compras = banco.compras.filter(
+    (c) => !(doCartao(c) && c.mesPrimeira >= desde && ehLinhaDaFatura(c)),
+  );
+  for (const f of faturas) {
+    const linhas: [string, string, number][] = [];
+    if (f.anterior - f.pagamentos)
+      linhas.push([
+        "saldo",
+        "Fatura anterior e pagamentos",
+        f.anterior - f.pagamentos,
+      ]);
+    if (f.total < 0)
+      linhas.push(["credito", "Crédito para a próxima fatura", -f.total]);
+    if (f.oficial != null) {
+      // Fechada: o que faltar para o total oficial (encargos, IOF, ajustes do
+      // banco e o que a busca não alcançou).
+      const lancado = faturaDoMes(cartao.id, banco.compras, f.mes);
+      const resto =
+        f.aPagar - lancado - linhas.reduce((s, [, , v]) => s + v, 0);
+      if (resto)
+        linhas.push(["encargos", "Encargos e ajustes do banco", resto]);
+    }
+    for (const [tipo, descricao, valor] of linhas) {
+      banco.compras.push({
+        id: novoId(),
+        cartaoId: cartao.id,
+        perfilId: cartao.perfilId,
+        larId: cartao.larId,
+        descricao,
+        valor,
+        parcelas: 1,
+        recorrente: false,
+        mesPrimeira: f.mes,
+        mesFim: null,
+        data: `${f.mes}-01`,
+        categoria: "cartao",
+        externoId: `${contaId}${LINHA_DA_FATURA}${f.mes}|${tipo}`,
+      } satisfies Compra);
+    }
+  }
 }
 
 /** O chute antigo, quando o banco não informava o fechamento (até a versão de 12/11/2026). */
@@ -1013,14 +1004,23 @@ function aplicarCartao(
     }
   }
   const doCartao = cartao;
-  const deslocamento = deslocamentoDoRotulo(transacoes, doCartao, hoje);
-  const mesDaFatura = (t: TransacaoPluggy) => {
-    const rotulo = t.creditCardMetadata?.billForecastDate;
-    // Tarifa do banco: pela data e o fechamento (o rótulo dela pode vir trocado).
-    return ehMes(rotulo) && !ehTarifa(t)
-      ? addMes(rotulo, deslocamento)
-      : mesPrimeiraFatura(doCartao, data(t.date));
-  };
+  // Em qual fatura cada lançamento cai e quanto dá cada fatura: a regra do
+  // banco (fatura-do-cartao.ts).
+  const calculo = faturasDoCartao({
+    lancamentos: transacoes.map(lancamentoDoCartao),
+    oficiais: faturas
+      .filter((f) => f.dueDate && Number.isFinite(f.totalAmount))
+      .map((f) => ({
+        id: f.id ?? null,
+        vencimento: data(f.dueDate),
+        total: centavos(f.totalAmount),
+      })),
+    cartao: doCartao,
+    hoje,
+    deslocamentoReserva: deslocamentoDoRotulo(transacoes, doCartao, hoje),
+  });
+  const mesDaFatura = (t: TransacaoPluggy) =>
+    calculo.mesDe.get(t.id) ?? mesPrimeiraFatura(doCartao, data(t.date));
 
   // Pagamento que uma versão anterior leu como estorno: sai das faturas.
   const pagamentos = new Set(
@@ -1187,101 +1187,27 @@ function aplicarCartao(
   }
 
   // Lançamento que veio do banco e sumiu dele (autorização cancelada, parcela
-  // antecipada) sai também daqui, mas só das faturas em aberto e futuras, que a
-  // busca cobre inteiras.
-  // Lista vazia é falha da busca, não fatura zerada: nesse caso nada sai.
-  // Saldo da fatura anterior que ficou sem pagar: o banco passa para a fatura
-  // seguinte. Vem da última fatura oficial já vencida, menos os pagamentos
-  // feitos para ela (que aparecem na fatura seguinte).
-  const saldo = saldoNaoPago(
-    faturas,
-    transacoes.filter((t) => !ehCompra(t)),
-    mesDaFatura,
-    hoje,
-  );
-  if (saldo) {
-    const chave = `${conta.id}|saldo-anterior|${saldo.mes}`;
-    chaves.add(chave);
-    const existente = banco.compras.find(
-      (c) => c.cartaoId === doCartao.id && c.externoId === chave,
-    );
-    const descricao =
-      saldo.valor > 0
-        ? `Saldo da fatura de ${saldo.rotulo} não pago`
-        : `Pago a mais na fatura de ${saldo.rotulo}`;
-    if (existente) {
-      existente.valor = saldo.valor;
-      existente.mesPrimeira = saldo.proxima;
-      existente.descricao = descricao;
-    } else {
-      banco.compras.push({
-        id: novoId(),
-        cartaoId: doCartao.id,
-        perfilId,
-        larId: doCartao.larId,
-        descricao,
-        valor: saldo.valor,
-        parcelas: 1,
-        recorrente: false,
-        mesPrimeira: saldo.proxima,
-        mesFim: null,
-        data: saldo.vencimento,
-        categoria: "cartao",
-        externoId: chave,
-      } satisfies Compra);
-      resumo.compras++;
-    }
-  }
-
+  // antecipada) sai também daqui, nas faturas que a busca cobre inteiras (do
+  // ciclo seguinte ao do lançamento mais antigo em diante). Lista vazia é falha
+  // da busca, não fatura zerada: nesse caso nada sai.
+  const maisAntigo = transacoes.map((t) => data(t.date)).sort()[0];
+  // A fatura aberta e as futuras a busca sempre cobre inteiras.
   const abertaDesde = mesPrimeiraFatura(doCartao, hoje);
+  const pelaBusca = maisAntigo
+    ? addMes(mesPrimeiraFatura(doCartao, maisAntigo), 1)
+    : abertaDesde;
+  const completoDesde = pelaBusca < abertaDesde ? pelaBusca : abertaDesde;
   banco.compras = banco.compras.filter(
     (c) =>
       !ordenadas.length ||
       c.cartaoId !== doCartao.id ||
       !c.externoId ||
-      c.mesPrimeira < abertaDesde ||
+      ehLinhaDaFatura(c) ||
+      c.mesPrimeira < completoDesde ||
       chaves.has(c.externoId),
   );
 
-  // Fatura já fechada: o banco informa o total oficial. A diferença para a soma
-  // dos lançamentos (pagamento adiantado, juros, IOF, conversão de moeda) entra
-  // como um ajuste, para a fatura do app ser a mesma do banco.
-  const fechada = ultimaFaturaFechada(faturas);
-  if (fechada) {
-    const chave = `${conta.id}|ajuste-oficial|${fechada.mes}`;
-    const semAjuste = faturaDoMes(
-      doCartao.id,
-      banco.compras.filter((c) => c.externoId !== chave),
-      fechada.mes,
-    );
-    const diferenca = fechada.total - semAjuste;
-    const existente = banco.compras.find(
-      (c) => c.cartaoId === doCartao.id && c.externoId === chave,
-    );
-    if (diferenca === 0) {
-      if (existente)
-        banco.compras = banco.compras.filter((c) => c !== existente);
-    } else if (existente) {
-      existente.valor = diferenca;
-      existente.mesPrimeira = fechada.mes;
-    } else {
-      banco.compras.push({
-        id: novoId(),
-        cartaoId: doCartao.id,
-        perfilId,
-        larId: doCartao.larId,
-        descricao: "Ajuste para o total da fatura do banco",
-        valor: diferenca,
-        parcelas: 1,
-        recorrente: false,
-        mesPrimeira: fechada.mes,
-        mesFim: null,
-        data: fechada.vencimento,
-        categoria: "cartao",
-        externoId: chave,
-      } satisfies Compra);
-    }
-  }
+  aplicarLinhasDaFatura(banco, doCartao, conta.id, calculo.faturas);
 
   // Pagamento da fatura feito ao cartão: a fatura anterior está paga. Vale
   // também o pagamento ainda "pendente" (Nubank e Inter mostram assim por
