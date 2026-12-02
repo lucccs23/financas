@@ -122,23 +122,23 @@ describe("Open Finance", () => {
   it("dinheiro entre contas suas (mesmo nome ou CPF) fica só no saldo, sem virar renda", () => {
     const minha = {
       ...corrente,
-      owner: "Lucas Martins Martinez",
+      owner: "Ana Souza Lima",
       taxNumber: "123.456.789-00",
     };
     const deMim = tx({
       id: "m1",
       amount: 20,
-      description: "Transferência Recebida|LUCAS MARTINS MARTINEZ",
+      description: "Transferência Recebida|ANA SOUZA LIMA",
       category: "Transfer - PIX",
     });
     const daIrma = tx({
       id: "m2",
       amount: 63,
-      description: "Transferência Recebida|Mariane Caroline Martinez",
+      description: "Transferência Recebida|Bia Souza Lima",
       category: "Transfer - PIX",
       paymentData: {
         payer: {
-          name: "Mariane Caroline Martinez",
+          name: "Bia Souza Lima",
           documentNumber: { value: "987.654.321-00" },
         },
       },
@@ -549,9 +549,9 @@ describe("Open Finance", () => {
       const d = base();
       const inter = [
         compra("a", "2026-10-01", 50, "2026-10"),
-        compra("b", "2026-10-07", 83.82, "2026-10"),
-        compra("c", "2026-11-01", 300, "2026-11"),
-        compra("d", "2026-11-07", 271.6, "2026-11"),
+        compra("b", "2026-10-07", 5.5, "2026-10"),
+        compra("c", "2026-11-01", 150, "2026-11"),
+        compra("d", "2026-11-07", 60.6, "2026-11"),
       ];
       aplicarOpenFinance(
         d,
@@ -561,8 +561,8 @@ describe("Open Finance", () => {
         HOJE2,
       );
       const k = d.cartoes[0];
-      expect(faturaDoMes(k.id, d.compras, "2026-12")).toBe(57_160);
-      expect(faturaDoMes(k.id, d.compras, "2026-11")).toBe(13_382);
+      expect(faturaDoMes(k.id, d.compras, "2026-12")).toBe(21_060);
+      expect(faturaDoMes(k.id, d.compras, "2026-11")).toBe(5_550);
     });
 
     it("Nubank: fechamento descoberto pelas compras (30) e rótulo já é o mês do vencimento", () => {
@@ -678,7 +678,7 @@ describe("Open Finance", () => {
       const pagamento = tx({
         id: "pg",
         date: "2026-11-04",
-        amount: 2645.56,
+        amount: 700.56,
         type: "CREDIT",
         description: "Pagamento recebido",
         status: "PENDING",
@@ -750,7 +750,7 @@ describe("Open Finance", () => {
       const pagamento = tx({
         id: "pg",
         date: "2026-10-31",
-        amount: 133.82,
+        amount: 55.5,
         type: "CREDIT",
         description: "PAGAMENTO ON LINE",
         category: "Shopping",
@@ -763,20 +763,20 @@ describe("Open Finance", () => {
           {
             conta: cartaoSemFechamento("2026-11-07"),
             transacoes: [
-              compra("a", "2026-11-05", 571.6, "2026-11"),
+              compra("a", "2026-11-05", 210.6, "2026-11"),
               pagamento,
             ],
           },
         ]),
         HOJE2,
       );
-      expect(d.compras.map((c) => c.valor)).toEqual([57_160]);
+      expect(d.compras.map((c) => c.valor)).toEqual([21_060]);
 
       // Se uma versão anterior tinha gravado o pagamento como estorno, ele sai.
       d.compras.push({
         ...d.compras[0],
         id: "velho",
-        valor: -13_382,
+        valor: -5_550,
         mesPrimeira: "2026-11",
         externoId: "pg",
       });
@@ -786,14 +786,14 @@ describe("Open Finance", () => {
           {
             conta: cartaoSemFechamento("2026-11-07"),
             transacoes: [
-              compra("a", "2026-11-05", 571.6, "2026-11"),
+              compra("a", "2026-11-05", 210.6, "2026-11"),
               pagamento,
             ],
           },
         ]),
         HOJE2,
       );
-      expect(d.compras.map((c) => c.valor)).toEqual([57_160]);
+      expect(d.compras.map((c) => c.valor)).toEqual([21_060]);
     });
 
     it("parcelada lançada à mão não aparece em dobro quando as parcelas do banco chegam", () => {
@@ -951,16 +951,16 @@ describe("Open Finance", () => {
   });
 
   it("RecargaPay é transferência, Mercado Livre não é supermercado, IOF é tarifa", () => {
-    expect(
-      categoriaDaPluggy("Services", "Recargapay *Lucasmart", "saida"),
-    ).toBe("transferencia");
+    expect(categoriaDaPluggy("Services", "Recargapay *Anasouza", "saida")).toBe(
+      "transferencia",
+    );
     expect(categoriaDaPluggy(null, "MERCADOLIVRE*LOJA", "saida")).toBe(
       "compras",
     );
     expect(categoriaDaPluggy(null, "Confianca Max", "saida")).not.toBe(
       "assinatura",
     );
-    expect(categoriaDaPluggy(null, "Supermercado Tauste", "saida")).toBe(
+    expect(categoriaDaPluggy(null, "Supermercado Central", "saida")).toBe(
       "mercado",
     );
     expect(
@@ -994,19 +994,18 @@ describe("Open Finance", () => {
 
 describe("Pix para você mesmo pelo cartão", () => {
   it("RecargaPay com o começo do seu nome é para você mesmo", () => {
-    expect(
-      paraVoceMesmo("Recargapay *Lucasmart", ["LUCAS M MARTINEZ", "Lucas"]),
-    ).toBe(true);
-    expect(paraVoceMesmo("RECARGAPAY *LUCASMART", [null, "Lucas"])).toBe(true);
+    expect(paraVoceMesmo("Recargapay *Anasouza", ["ANA S LIMA", "Ana"])).toBe(
+      true,
+    );
+    expect(paraVoceMesmo("RECARGAPAY *ANASOUZA", [null, "Ana Souza"])).toBe(
+      true,
+    );
   });
   it("de outra pessoa, ou sem RecargaPay, não", () => {
     expect(
-      paraVoceMesmo("Recargapay *Marianaca", [
-        "Lucas Martins Martinez",
-        "Lucas",
-      ]),
+      paraVoceMesmo("Recargapay *Biasouza", ["Ana Souza Lima", "Ana"]),
     ).toBe(false);
-    expect(paraVoceMesmo("Mercadolivre*Lucasmart", ["Lucas"])).toBe(false);
+    expect(paraVoceMesmo("Mercadolivre*Anasouza", ["Ana"])).toBe(false);
   });
 });
 
@@ -1016,15 +1015,15 @@ describe("fatura: moeda e saldo anterior", () => {
       id: "1",
       date: "2026-11-01",
       description: "Anthropic",
-      amount: 20.33,
-      amountInAccountCurrency: 114.4,
+      amount: 15.2,
+      amountInAccountCurrency: 82.5,
       type: "DEBIT" as const,
     };
-    expect(emReais(t).amount).toBe(114.4);
-    expect(emReais({ ...t, amountInAccountCurrency: null }).amount).toBe(20.33);
+    expect(emReais(t).amount).toBe(82.5);
+    expect(emReais({ ...t, amountInAccountCurrency: null }).amount).toBe(15.2);
     expect(
-      emReais({ ...t, amount: -20.33, type: "CREDIT" as const }).amount,
-    ).toBe(-114.4);
+      emReais({ ...t, amount: -15.2, type: "CREDIT" as const }).amount,
+    ).toBe(-82.5);
   });
 
   it("o que ficou sem pagar da fatura vencida vai para a seguinte", () => {
@@ -1037,17 +1036,17 @@ describe("fatura: moeda e saldo anterior", () => {
     });
     const saldo = saldoNaoPago(
       [
-        { dueDate: "2026-11-09", totalAmount: 3450.2604 },
-        { dueDate: "2026-10-07", totalAmount: 1082.1 },
+        { dueDate: "2026-11-09", totalAmount: 1200.2604 },
+        { dueDate: "2026-10-07", totalAmount: 900.1 },
       ],
-      [pagamento(2645.56), pagamento(400)],
+      [pagamento(700.56), pagamento(400)],
       () => "2026-12",
       "2026-11-12",
     );
     expect(saldo).toMatchObject({
       mes: "2026-11",
       proxima: "2026-12",
-      valor: 40_470,
+      valor: 9_970,
       rotulo: "nov/26",
     });
   });
@@ -1074,12 +1073,12 @@ describe("fatura: moeda e saldo anterior", () => {
       id: "p",
       date: "2026-11-04",
       description: "Pagamento recebido",
-      amount: -3450.26,
+      amount: -1200.26,
       type: "CREDIT" as const,
     };
     expect(
       saldoNaoPago(
-        [{ dueDate: "2026-11-09", totalAmount: 3450.26 }],
+        [{ dueDate: "2026-11-09", totalAmount: 1200.26 }],
         [pago],
         () => "2026-12",
         "2026-11-12",
@@ -1087,7 +1086,7 @@ describe("fatura: moeda e saldo anterior", () => {
     ).toBeNull();
     expect(
       saldoNaoPago(
-        [{ dueDate: "2026-11-20", totalAmount: 3450.26 }],
+        [{ dueDate: "2026-11-20", totalAmount: 1200.26 }],
         [],
         () => "2026-12",
         "2026-11-12",
