@@ -4,6 +4,7 @@
 
 import {
   comprasDaFatura,
+  ehLinhaDaFatura,
   nomeDoCartao,
   parcelaDaCompra,
   semSufixoDeParcela,
@@ -502,7 +503,12 @@ export function lancamentosDaCategoria(
   }
   for (const k of dados.cartoes.filter((c) => c.perfilId === perfilId)) {
     for (const l of comprasDaFatura(k.id, dados.compras, mes)) {
-      if (l.valor <= 0 || (l.compra.categoria ?? "outros") !== cat) continue;
+      if (
+        l.valor <= 0 ||
+        ehLinhaDaFatura(l.compra) ||
+        (l.compra.categoria ?? "outros") !== cat
+      )
+        continue;
       lista.push({
         descricao: semSufixoDeParcela(l.compra.descricao),
         valor: l.valor,

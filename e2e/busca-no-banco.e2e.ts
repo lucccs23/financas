@@ -148,14 +148,17 @@ test("busca no banco monta a fatura: dólar, tarifa e saldo não pago", async ({
     { env },
   );
 
-  expect(lerDados().compras.map((c) => c.descricao)).toContain(
-    "Saldo da fatura de nov/26 não pago",
-  );
+  // O que sobrou da fatura de novembro (500 − 300) entra na de dezembro.
+  expect(
+    lerDados().compras.find(
+      (c) => c.descricao === "Fatura anterior e pagamentos",
+    ),
+  ).toMatchObject({ mesPrimeira: "2026-12", valor: 20_000 });
 
   await entrar(page, "/cartoes");
   const tela = page.getByRole("main");
   await expect(tela).toContainText("Fatura de dezembro");
-  await expect(tela).toContainText("Saldo da fatura de nov/26 não pago");
+  await expect(tela).toContainText("Fatura anterior e pagamentos");
   // 100 + 55,50 (em reais) + 3,90 + 200 de saldo.
   await expect.poll(() => textoCorrido(tela)).toContain("R$359,40");
 });
