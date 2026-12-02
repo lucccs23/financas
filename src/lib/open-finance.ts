@@ -28,6 +28,7 @@ import {
 import { saldoCarteira } from "./calc-extra";
 import { PARA_VOCE, sugerirCategoria } from "./categorias";
 import { novoId } from "./dados/backend";
+import type { LancamentoDoCartao } from "./fatura-do-cartao";
 import { addMes } from "./meses";
 import type {
   Carteira,
@@ -755,6 +756,22 @@ export function ehCompra(t: TransacaoPluggy) {
 const TARIFA_DO_CARTAO = /seguro|anuidade|tarifa|\biof\b|juros|encargo|multa/;
 const ehTarifa = (t: TransacaoPluggy) =>
   TARIFA_DO_CARTAO.test(normalizar(t.description));
+
+/** Um lançamento do cartão, como a regra da fatura (fatura-do-cartao) lê. */
+export function lancamentoDoCartao(bruta: TransacaoPluggy): LancamentoDoCartao {
+  const t = emReais(bruta);
+  const meta = t.creditCardMetadata ?? {};
+  return {
+    id: t.id,
+    data: data(t.date),
+    valor: Math.abs(centavos(t.amount)),
+    tipo:
+      t.type !== "CREDIT" ? "compra" : ehCompra(t) ? "estorno" : "pagamento",
+    faturaId: meta.billId ?? null,
+    rotulo: ehMes(meta.billForecastDate) ? meta.billForecastDate : null,
+    tarifa: ehTarifa(t),
+  };
+}
 
 export function deslocamentoDoRotulo(
   transacoes: TransacaoPluggy[],

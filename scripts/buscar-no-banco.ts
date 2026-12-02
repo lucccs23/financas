@@ -17,8 +17,10 @@ import { normalizar as normalizarBanco } from "../src/lib/dados/operacoes";
 import {
   aplicarOpenFinance,
   conferirCartoes,
+  deslocamentoDoRotulo,
   ehCompra,
   emReais,
+  lancamentoDoCartao,
   type ConexaoBuscada,
   type ContaPluggy,
   type FaturaOficial,
@@ -26,6 +28,7 @@ import {
   type StatusOpenFinance,
   type TransacaoPluggy,
 } from "../src/lib/open-finance";
+import { faturasDoCartao } from "../src/lib/fatura-do-cartao";
 
 /** PLUGGY_API só existe para testar contra uma Pluggy simulada. */
 const API = process.env.PLUGGY_API || "https://api.pluggy.ai";
@@ -456,7 +459,35 @@ function diagnostico(conexao: ConexaoNoCache) {
  * "total anterior + compras − estornos − pagamentos" dá o total oficial.
  * Os lançamentos sem fatura aparecem por rótulo (billForecastDate).
  */
+const addMesDiag = (mes: string, n: number) => {
+  const [a, m] = mes.split("-").map(Number);
+  const d = new Date(Date.UTC(a, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+};
+
+/** Calendário dos cartões já no app (fechamento e vencimento), pela conta do banco. */
+const cartoesNoApp = new Map<
+  string,
+  { diaFechamento: number; diaVencimento: number }
+>();
+
 function conciliacao(conexao: ConexaoNoCache) {
+  // Na Action, os dados ficam ao lado do código do app (../dados).
+  if (!cartoesNoApp.size && existsSync("../dados/financas.json")) {
+    try {
+      const d = JSON.parse(readFileSync("../dados/financas.json", "utf8")) as {
+        cartoes?: {
+          externoId?: string;
+          diaFechamento: number;
+          diaVencimento: number;
+        }[];
+      };
+      for (const c of d.cartoes ?? [])
+        if (c.externoId) cartoesNoApp.set(c.externoId, c);
+    } catch {
+      // Sem o calendário do app: usa o que o banco informa.
+    }
+  }
   const r = (v: number) => v.toFixed(2);
   for (const { conta, transacoes, faturas } of conexao.contas) {
     if (conta.type !== "CREDIT") continue;
@@ -531,6 +562,40 @@ function conciliacao(conexao: ConexaoNoCache) {
     }
     for (const [chave, g] of [...grupos].sort())
       console.log(`    ${linha(chave.slice(0, 13), g)}`);
+
+    // A regra nova, com o calendário do cartão no app (quando já existe).
+    const hoje =
+      process.env.BUSCA_HOJE ?? new Date().toISOString().slice(0, 10);
+    const cartao = cartoesNoApp.get(conta.id) ?? {
+      diaFechamento:
+        Number(String(conta.creditData?.balanceCloseDate ?? "").slice(8, 10)) ||
+        1,
+      diaVencimento:
+        Number(String(conta.creditData?.balanceDueDate ?? "").slice(8, 10)) ||
+        10,
+    };
+    const { faturas: calculadas } = faturasDoCartao({
+      lancamentos: transacoes.map(lancamentoDoCartao),
+      oficiais: (faturas ?? []).map((f) => ({
+        id: f.id,
+        vencimento: String(f.dueDate).slice(0, 10),
+        total: Math.round(f.totalAmount * 100),
+      })),
+      cartao,
+      hoje,
+      deslocamentoReserva: deslocamentoDoRotulo(transacoes, cartao, hoje),
+    });
+    const c = (v: number | null) => (v == null ? "-" : (v / 100).toFixed(2));
+    for (const f of calculadas
+      .filter((f) => f.mes >= addMesDiag(hoje.slice(0, 7), -3))
+      .slice(0, 8)) {
+      console.log(
+        `    regra ${f.mes} ${f.situacao}: anterior=${c(f.anterior)} pagos=${c(f.pagamentos)} lanc=${c(f.lancamentos)} encargos=${c(f.encargos)} total=${c(f.total)} a pagar=${c(f.aPagar)}` +
+          (f.previsto != null
+            ? ` previsto=${c(f.previsto)} dif=${c(f.total - f.previsto)}`
+            : ""),
+      );
+    }
   }
 }
 
