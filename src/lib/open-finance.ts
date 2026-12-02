@@ -839,6 +839,23 @@ const MESES = [
  * dela são os que caem na fatura seguinte. Null quando foi paga inteira (ou
  * quase: diferença de até R$ 1) ou quando o banco não manda as faturas.
  */
+/** A fatura fechada mais recente (o banco só informa as fechadas), em centavos. */
+export function ultimaFaturaFechada(
+  faturas: FaturaOficial[],
+): { mes: Mes; total: number; vencimento: string } | null {
+  const ultima = faturas
+    .filter((f) => f.dueDate && Number.isFinite(f.totalAmount))
+    .sort((a, b) => data(b.dueDate).localeCompare(data(a.dueDate)))[0];
+  // Alguns bancos (Mercado Pago) informam total zero em faturas que tiveram
+  // valor: zero não é confiável.
+  if (!ultima || !(ultima.totalAmount > 0)) return null;
+  return {
+    mes: data(ultima.dueDate).slice(0, 7),
+    total: centavos(ultima.totalAmount),
+    vencimento: data(ultima.dueDate),
+  };
+}
+
 export function saldoNaoPago(
   faturas: FaturaOficial[],
   pagamentos: TransacaoPluggy[],
@@ -864,8 +881,9 @@ export function saldoNaoPago(
   const pago = pagamentos
     .filter((t) => mesDaFatura(t) === proxima)
     .reduce((s, t) => s + Math.abs(centavos(t.amount)), 0);
+  // Positivo: ficou sem pagar. Negativo: pagou a mais, e o excesso abate a fatura seguinte.
   const valor = centavos(ultima.totalAmount) - pago;
-  if (valor <= 100) return null;
+  if (Math.abs(valor) <= 100) return null;
   const [ano, m] = mes.split("-");
   return {
     mes,
@@ -1166,16 +1184,21 @@ function aplicarCartao(
     const existente = banco.compras.find(
       (c) => c.cartaoId === doCartao.id && c.externoId === chave,
     );
+    const descricao =
+      saldo.valor > 0
+        ? `Saldo da fatura de ${saldo.rotulo} não pago`
+        : `Pago a mais na fatura de ${saldo.rotulo}`;
     if (existente) {
       existente.valor = saldo.valor;
       existente.mesPrimeira = saldo.proxima;
+      existente.descricao = descricao;
     } else {
       banco.compras.push({
         id: novoId(),
         cartaoId: doCartao.id,
         perfilId,
         larId: doCartao.larId,
-        descricao: `Saldo da fatura de ${saldo.rotulo} não pago`,
+        descricao,
         valor: saldo.valor,
         parcelas: 1,
         recorrente: false,
@@ -1198,6 +1221,46 @@ function aplicarCartao(
       c.mesPrimeira < abertaDesde ||
       chaves.has(c.externoId),
   );
+
+  // Fatura já fechada: o banco informa o total oficial. A diferença para a soma
+  // dos lançamentos (pagamento adiantado, juros, IOF, conversão de moeda) entra
+  // como um ajuste, para a fatura do app ser a mesma do banco.
+  const fechada = ultimaFaturaFechada(faturas);
+  if (fechada) {
+    const chave = `${conta.id}|ajuste-oficial|${fechada.mes}`;
+    const semAjuste = faturaDoMes(
+      doCartao.id,
+      banco.compras.filter((c) => c.externoId !== chave),
+      fechada.mes,
+    );
+    const diferenca = fechada.total - semAjuste;
+    const existente = banco.compras.find(
+      (c) => c.cartaoId === doCartao.id && c.externoId === chave,
+    );
+    if (diferenca === 0) {
+      if (existente)
+        banco.compras = banco.compras.filter((c) => c !== existente);
+    } else if (existente) {
+      existente.valor = diferenca;
+      existente.mesPrimeira = fechada.mes;
+    } else {
+      banco.compras.push({
+        id: novoId(),
+        cartaoId: doCartao.id,
+        perfilId,
+        larId: doCartao.larId,
+        descricao: "Ajuste para o total da fatura do banco",
+        valor: diferenca,
+        parcelas: 1,
+        recorrente: false,
+        mesPrimeira: fechada.mes,
+        mesFim: null,
+        data: fechada.vencimento,
+        categoria: "cartao",
+        externoId: chave,
+      } satisfies Compra);
+    }
+  }
 
   // Pagamento da fatura feito ao cartão: a fatura anterior está paga. Vale
   // também o pagamento ainda "pendente" (Nubank e Inter mostram assim por
