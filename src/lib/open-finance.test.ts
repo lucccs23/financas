@@ -1051,6 +1051,24 @@ describe("fatura: moeda e saldo anterior", () => {
     });
   });
 
+  it("fatura vencida com total zero não gera saldo (o banco informou mal)", () => {
+    const pago = {
+      id: "p",
+      date: "2026-11-04",
+      description: "Pagamento recebido",
+      amount: -300,
+      type: "CREDIT" as const,
+    };
+    expect(
+      saldoNaoPago(
+        [{ dueDate: "2026-11-09", totalAmount: 0 }],
+        [pago],
+        () => "2026-12",
+        "2026-11-12",
+      ),
+    ).toBeNull();
+  });
+
   it("pago a mais na fatura vencida abate a seguinte", () => {
     const pago = {
       id: "p",

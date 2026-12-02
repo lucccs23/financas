@@ -871,7 +871,8 @@ export function saldoNaoPago(
   const vencidas = faturas
     .filter(
       (f) =>
-        f.dueDate && data(f.dueDate) < hoje && Number.isFinite(f.totalAmount),
+        // Total zero não é confiável (Mercado Pago): fica de fora.
+        f.dueDate && data(f.dueDate) < hoje && f.totalAmount > 0,
     )
     .sort((a, b) => data(b.dueDate).localeCompare(data(a.dueDate)));
   const ultima = vencidas[0];
