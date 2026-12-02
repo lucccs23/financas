@@ -776,6 +776,22 @@ export function lancamentoDoCartao(bruta: TransacaoPluggy): LancamentoDoCartao {
     faturaId: meta.billId ?? null,
     rotulo: ehMes(meta.billForecastDate) ? meta.billForecastDate : null,
     tarifa: ehTarifa(t),
+    ...compraParcelada(t),
+  };
+}
+
+/** A compra parcelada a que o lançamento pertence (a mesma em todas as parcelas). */
+function compraParcelada(
+  t: TransacaoPluggy,
+): Pick<LancamentoDoCartao, "compra" | "parcela"> {
+  const meta = t.creditCardMetadata ?? {};
+  const parcelas = meta.totalInstallments ?? 1;
+  if (parcelas <= 1 || t.type === "CREDIT") return {};
+  const base = semParcela(t.description.trim()) || t.description.trim();
+  const compradoEm = data(meta.purchaseDate) || data(t.date);
+  return {
+    compra: `${compradoEm}|${parcelas}|${normalizar(base)}|${meta.totalAmount ?? ""}`,
+    parcela: Math.min(parcelas, Math.max(1, meta.installmentNumber ?? 1)),
   };
 }
 
@@ -1096,6 +1112,9 @@ function aplicarCartao(
   const chaves = new Set<string>();
 
   for (const t of ordenadas) {
+    // Parcela de compra que o banco já cancelou: não entra (e, se entrou numa
+    // busca anterior, sai abaixo, com o que o banco não manda mais).
+    if (calculo.canceladas.has(t.id)) continue;
     const meta = t.creditCardMetadata ?? {};
     const parcelas = Math.max(1, meta.totalInstallments ?? 1);
     const numero = Math.min(parcelas, Math.max(1, meta.installmentNumber ?? 1));

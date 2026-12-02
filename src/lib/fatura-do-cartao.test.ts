@@ -231,4 +231,101 @@ describe("fatura pela regra do banco", () => {
     });
     expect(fatura(r, "2027-04").total).toBe(3000);
   });
+
+  describe("parcelas de compra cancelada", () => {
+    const p = (
+      compra: string,
+      parcela: number,
+      data: string,
+      reais: number,
+      extra: Partial<LancamentoDoCartao> = {},
+    ) => l("compra", data, reais, { compra, parcela, ...extra });
+
+    it("1ª parcela estornada: as futuras não entram (a outra compra igual fica)", () => {
+      const lanc = [
+        p("X", 1, "2027-03-05", 2.23, { rotulo: "2027-04" }),
+        p("X", 1, "2027-03-05", 1.94, { rotulo: "2027-04" }),
+        l("estorno", "2027-03-06", 2.23),
+        p("X", 2, "2027-03-05", 2.16, { rotulo: "2027-05" }),
+        p("X", 2, "2027-03-05", 1.87, { rotulo: "2027-05" }),
+        p("X", 3, "2027-03-05", 2.16, { rotulo: "2027-06" }),
+        p("X", 3, "2027-03-05", 1.87, { rotulo: "2027-06" }),
+      ];
+      const r = faturasDoCartao({
+        hoje: "2027-03-10",
+        cartao,
+        oficiais: [{ id: "A", vencimento: "2027-03-07", total: 0 }],
+        lancamentos: lanc,
+      });
+      expect([...r.canceladas]).toEqual([lanc[3].id, lanc[5].id]);
+      expect(fatura(r, "2027-04").total).toBe(194);
+      expect(fatura(r, "2027-05").total).toBe(187);
+      expect(fatura(r, "2027-06").total).toBe(187);
+    });
+
+    it("estorno muito depois da compra não cancela as parcelas", () => {
+      const lanc = [
+        p("Y", 1, "2027-03-01", 50, { rotulo: "2027-04" }),
+        l("estorno", "2027-03-25", 50),
+        p("Y", 2, "2027-03-01", 50, { rotulo: "2027-05" }),
+      ];
+      const r = faturasDoCartao({
+        hoje: "2027-03-26",
+        cartao,
+        oficiais: [],
+        lancamentos: lanc,
+      });
+      expect(r.canceladas.size).toBe(0);
+      expect(fatura(r, "2027-05").total).toBe(5000);
+    });
+
+    it("faltou a parcela na última fatura fechada: as seguintes não entram", () => {
+      const lanc = [
+        p("Z", 3, "2027-01-10", 30, { faturaId: "A", rotulo: "2027-03" }),
+        // A 4ª (fatura de abril, já fechada) não veio: compra cancelada.
+        p("Z", 5, "2027-01-10", 30, { rotulo: "2027-05" }),
+        p("Z", 6, "2027-01-10", 30, { rotulo: "2027-06" }),
+        // Outra parcelada, em dia: a 2ª está na fatura fechada.
+        p("W", 2, "2027-02-15", 10, { faturaId: "B", rotulo: "2027-04" }),
+        p("W", 3, "2027-02-15", 10, { rotulo: "2027-05" }),
+      ];
+      const r = faturasDoCartao({
+        hoje: "2027-04-10",
+        cartao,
+        oficiais: [
+          { id: "A", vencimento: "2027-03-07", total: 3000 },
+          { id: "B", vencimento: "2027-04-07", total: 1000 },
+        ],
+        lancamentos: lanc,
+      });
+      expect([...r.canceladas]).toEqual([lanc[1].id, lanc[2].id]);
+      expect(fatura(r, "2027-05").lancamentos).toBe(1000);
+      expect(r.faturas.map((f) => f.mes)).not.toContain("2027-06");
+    });
+
+    it("parcela que falta na fatura aberta não cancela a compra", () => {
+      const lanc = [
+        p("V", 3, "2027-01-10", 30, { faturaId: "A", rotulo: "2027-03" }),
+        // A 4ª é da fatura aberta (abril) e o banco ainda não a mandou.
+        p("V", 5, "2027-01-10", 30, { rotulo: "2027-05" }),
+      ];
+      const r = faturasDoCartao({
+        hoje: "2027-03-20",
+        cartao,
+        oficiais: [{ id: "A", vencimento: "2027-03-07", total: 3000 }],
+        lancamentos: lanc,
+      });
+      expect(r.canceladas.size).toBe(0);
+    });
+
+    it("sem fatura fechada na busca, a falta de parcela não diz nada", () => {
+      const r = faturasDoCartao({
+        hoje: "2027-04-10",
+        cartao,
+        oficiais: [],
+        lancamentos: [p("Z", 5, "2027-01-10", 30, { rotulo: "2027-05" })],
+      });
+      expect(r.canceladas.size).toBe(0);
+    });
+  });
 });

@@ -37,6 +37,10 @@ export interface LancamentoDoCartao {
   rotulo?: Mes | null;
   /** Tarifa do próprio banco (seguro, anuidade, IOF, juros). */
   tarifa?: boolean;
+  /** Compra parcelada: a mesma chave em todas as parcelas dela. */
+  compra?: string | null;
+  /** Número desta parcela (1, 2...). */
+  parcela?: number;
 }
 
 export interface FaturaInformada {
@@ -83,6 +87,93 @@ export interface FaturasDoCartao {
   faturas: FaturaCalculada[];
   /** Em qual fatura (mês) cada lançamento entrou, pelo id. */
   mesDe: Map<string, Mes>;
+  /**
+   * Parcelas futuras de compras que o banco já cancelou (ou antecipou): ele
+   * ainda as manda, mas elas não entram em fatura nenhuma.
+   */
+  canceladas: Set<string>;
+}
+
+const DIAS_PARA_CANCELAR = 15;
+const diasEntre = (a: string, b: string) =>
+  Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+
+/**
+ * Parcelas futuras que não vão ser cobradas. O banco continua mandando as
+ * parcelas que faltam de uma compra parcelada mesmo depois de cancelá-la; o
+ * app do banco já não as mostra. Dois sinais disso:
+ * - A 1ª parcela voltou inteira num estorno do mesmo valor, poucos dias depois.
+ * - A parcela anterior à primeira futura não está na última fatura fechada
+ *   (a compra foi cancelada ou antecipada antes dela).
+ * Futura: numa fatura depois da última fechada.
+ */
+export function parcelasCanceladas(
+  lancamentos: LancamentoDoCartao[],
+  mesDe: Map<string, Mes>,
+  ultimaFechada: Mes | null,
+  fechadaCompleta: boolean,
+): Set<string> {
+  const canceladas = new Set<string>();
+  const futura = (l: LancamentoDoCartao) =>
+    !ultimaFechada || mesDe.get(l.id)! > ultimaFechada;
+
+  const porCompra = new Map<string, LancamentoDoCartao[]>();
+  for (const l of lancamentos) {
+    if (l.tipo !== "compra" || !l.compra || !l.parcela) continue;
+    porCompra.set(l.compra, [...(porCompra.get(l.compra) ?? []), l]);
+  }
+  const estornos = lancamentos.filter(
+    (l) => l.tipo === "estorno" && !l.compra && !l.tarifa,
+  );
+  const usados = new Set<string>();
+
+  for (const parcelas of porCompra.values()) {
+    // 1ª parcela estornada: cai a parcela futura de cada número mais parecida
+    // com ela (a mesma loja e o mesmo dia podem ter duas compras parceladas).
+    for (const p of parcelas.filter((x) => x.parcela === 1)) {
+      const e = estornos.find(
+        (x) =>
+          !usados.has(x.id) &&
+          x.valor === p.valor &&
+          x.data >= p.data &&
+          diasEntre(p.data, x.data) <= DIAS_PARA_CANCELAR,
+      );
+      if (!e) continue;
+      usados.add(e.id);
+      const numeros = new Set(parcelas.map((x) => x.parcela!));
+      for (const n of numeros) {
+        if (n <= 1) continue;
+        const candidata = parcelas
+          .filter((x) => x.parcela === n && futura(x) && !canceladas.has(x.id))
+          .sort(
+            (a, b) => Math.abs(a.valor - p.valor) - Math.abs(b.valor - p.valor),
+          )[0];
+        if (candidata) canceladas.add(candidata.id);
+      }
+    }
+
+    // Faltou a parcela na última fatura fechada: a compra não segue.
+    if (!ultimaFechada || !fechadaCompleta) continue;
+    const futuras = parcelas.filter((x) => futura(x) && !canceladas.has(x.id));
+    if (!futuras.length) continue;
+    const primeira = Math.min(...futuras.map((x) => x.parcela!));
+    if (primeira <= 1) continue;
+    // A anterior a ela teria de estar na última fechada. Se a primeira futura
+    // está mais adiante, falta uma da fatura aberta, que o banco às vezes ainda
+    // não mandou: isso não diz que a compra foi cancelada.
+    const seguinte = addMes(ultimaFechada, 1);
+    if (
+      !futuras.some(
+        (x) => x.parcela === primeira && mesDe.get(x.id) === seguinte,
+      )
+    )
+      continue;
+    const anterior = parcelas.some(
+      (x) => x.parcela === primeira - 1 && !futura(x),
+    );
+    if (!anterior) for (const x of futuras) canceladas.add(x.id);
+  }
+  return canceladas;
 }
 
 const mesDaData = (d: string) => d.slice(0, 7);
@@ -188,11 +279,18 @@ export function faturasDoCartao(entrada: {
     }
     mesDe.set(l.id, mes);
   }
+  const canceladas = parcelasCanceladas(
+    lancamentos,
+    mesDe,
+    ultimaOficial,
+    bancoLiga,
+  );
 
   // Somas por mês.
   const pagos = new Map<Mes, number>();
   const liquido = new Map<Mes, number>();
   for (const l of lancamentos) {
+    if (canceladas.has(l.id)) continue;
     const mes = mesDe.get(l.id)!;
     if (l.tipo === "pagamento") pagos.set(mes, (pagos.get(mes) ?? 0) + l.valor);
     else
@@ -203,9 +301,12 @@ export function faturasDoCartao(entrada: {
   }
 
   const meses = [
-    ...new Set([...oficialDoMes.keys(), ...mesDe.values()]),
+    ...new Set([
+      ...oficialDoMes.keys(),
+      ...[...mesDe].filter(([id]) => !canceladas.has(id)).map(([, m]) => m),
+    ]),
   ].sort();
-  if (!meses.length) return { faturas: [], mesDe };
+  if (!meses.length) return { faturas: [], mesDe, canceladas };
   const aberta = maior(
     pelaData(hoje),
     ultimaOficial ? addMes(ultimaOficial, 1) : meses[0],
@@ -274,5 +375,5 @@ export function faturasDoCartao(entrada: {
     if (oficial || !primeira) ancoradas.add(mes);
     anteriorFatura = f;
   }
-  return { faturas, mesDe };
+  return { faturas, mesDe, canceladas };
 }
