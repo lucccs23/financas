@@ -1,3 +1,0 @@
-module.exports=[26281,a=>{"use strict";var b=a.i(87924),c=a.i(18871),d=a.i(58918);a.s(["f",0,function({painel:a,icone:e,tom:f,tamanho:g=64}){let{aparencia:h}=(0,c.useApp)(),i=h.ilustracoes[a];if(!i)return(0,b.jsx)(d.G,{icone:e,tom:f,tamanho:g});let j=Math.round(1.25*g);return(0,b.jsx)("img",{src:i,alt:"","aria-hidden":!0,width:j,height:j,className:"-my-2 -mr-2 shrink-0 object-contain drop-shadow-[0_10px_14px_rgba(16,24,40,0.18)]",style:{width:j,height:j}})}])}];
-
-//# sourceMappingURL=src_components_ilustracao_tsx_04wez__ishoi4._.js.map
