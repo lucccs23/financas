@@ -549,9 +549,9 @@ describe("Open Finance", () => {
       const d = base();
       const inter = [
         compra("a", "2026-10-01", 50, "2026-10"),
-        compra("b", "2026-10-07", 83.82, "2026-10"),
-        compra("c", "2026-11-01", 300, "2026-11"),
-        compra("d", "2026-11-07", 271.6, "2026-11"),
+        compra("b", "2026-10-07", 5.5, "2026-10"),
+        compra("c", "2026-11-01", 150, "2026-11"),
+        compra("d", "2026-11-07", 60.6, "2026-11"),
       ];
       aplicarOpenFinance(
         d,
@@ -561,8 +561,8 @@ describe("Open Finance", () => {
         HOJE2,
       );
       const k = d.cartoes[0];
-      expect(faturaDoMes(k.id, d.compras, "2026-12")).toBe(57_160);
-      expect(faturaDoMes(k.id, d.compras, "2026-11")).toBe(13_382);
+      expect(faturaDoMes(k.id, d.compras, "2026-12")).toBe(21_060);
+      expect(faturaDoMes(k.id, d.compras, "2026-11")).toBe(5_550);
     });
 
     it("Nubank: fechamento descoberto pelas compras (30) e rótulo já é o mês do vencimento", () => {
