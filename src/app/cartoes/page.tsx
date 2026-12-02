@@ -11,6 +11,7 @@ import {
   limiteDoCartao,
   parcelaDaCompra,
   semSufixoDeParcela,
+  tipoDaLinhaDaFatura,
 } from "@/lib/calc";
 import { formatar, porcento } from "@/lib/dinheiro";
 import { addMes, dataBR, intervalo, mesEixo, nomeMes } from "@/lib/meses";
@@ -255,11 +256,18 @@ export default function PaginaCartoes() {
             <ul className="mt-1">
               {linhas.map(({ compra, valor }) => {
                 const parcela = parcelaDaCompra(compra, mes);
+                // Saldo anterior, pagamentos, crédito e encargos: vêm da regra do
+                // banco e são refeitos a cada busca, então não se editam.
+                const daFatura = tipoDaLinhaDaFatura(compra);
                 const corpo = (
                   <>
                     <Ladrilho
                       icone={
-                        compra.recorrente ? Repeat : categoria(compra.categoria ?? "outros").icone
+                        daFatura
+                          ? CreditCard
+                          : compra.recorrente
+                            ? Repeat
+                            : categoria(compra.categoria ?? "outros").icone
                       }
                       className="max-sm:hidden"
                     />
@@ -269,7 +277,9 @@ export default function PaginaCartoes() {
                       </span>
                       <span className="block truncate text-xs text-ink-3">
                         {dataBR(compra.data)}
-                        {valor < 0
+                        {daFatura
+                          ? " · calculado pela regra do banco"
+                          : valor < 0
                           ? " · estorno"
                           : compra.recorrente
                             ? " · assinatura"
@@ -295,7 +305,7 @@ export default function PaginaCartoes() {
                 );
                 return (
                   <li key={compra.id} className="border-b border-line last:border-0">
-                    {meu ? (
+                    {meu && !daFatura ? (
                       <button
                         type="button"
                         onClick={() => abrir({ tipo: "compra", compra })}

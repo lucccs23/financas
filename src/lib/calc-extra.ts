@@ -5,6 +5,7 @@
 import {
   comprasDaFatura,
   ehLinhaDaFatura,
+  tipoDaLinhaDaFatura,
   nomeDoCartao,
   parcelaDaCompra,
   semSufixoDeParcela,
@@ -381,6 +382,12 @@ export interface ComposicaoFatura {
   herdadas: number;
   /** Estornos e créditos na fatura (negativo). */
   estornos: number;
+  /** Saldo da fatura anterior menos os pagamentos do ciclo (pode ser negativo). */
+  saldoAnterior: number;
+  /** Encargos e ajustes que só o total oficial do banco mostra. */
+  encargos: number;
+  /** O que volta para zerar a fatura e passa como crédito para a seguinte. */
+  credito: number;
 }
 
 export function composicaoFatura(
@@ -388,7 +395,15 @@ export function composicaoFatura(
   compras: Compra[],
   mes: Mes,
 ): ComposicaoFatura {
-  const todas = comprasDaFatura(cartao.id, compras, mes);
+  const tudo = comprasDaFatura(cartao.id, compras, mes);
+  // Saldo anterior, pagamentos, crédito e encargos ficam à parte das compras.
+  const daFatura = (tipo: ReturnType<typeof tipoDaLinhaDaFatura>) =>
+    soma(
+      tudo
+        .filter((l) => tipoDaLinhaDaFatura(l.compra) === tipo)
+        .map((l) => l.valor),
+    );
+  const todas = tudo.filter((l) => !tipoDaLinhaDaFatura(l.compra));
   const linhas = todas.filter((l) => l.valor > 0);
   const de = (f: (c: Compra) => boolean) =>
     soma(linhas.filter((l) => f(l.compra)).map((l) => l.valor));
@@ -400,7 +415,10 @@ export function composicaoFatura(
     parcelas: de((c) => !c.recorrente && !!parcela(c)),
     assinaturas: de((c) => c.recorrente),
     avulsas: de((c) => !c.recorrente && !parcela(c)),
-    total: soma(todas.map((l) => l.valor)),
+    total: soma(tudo.map((l) => l.valor)),
+    saldoAnterior: daFatura("saldo"),
+    encargos: daFatura("encargos"),
+    credito: daFatura("credito"),
     novas: de(
       (c) =>
         !c.recorrente &&

@@ -284,6 +284,9 @@ describe("resultado, recorrentes e fatura", () => {
       novas: R(45),
       herdadas: R(300),
       estornos: 0,
+      saldoAnterior: 0,
+      encargos: 0,
+      credito: 0,
     });
   });
   it("parcela vinda do banco conta como parcela (e de meses anteriores, se não for a primeira)", () => {
@@ -430,6 +433,35 @@ describe("resultado, recorrentes e fatura", () => {
       novas: R(45),
     });
     expect(faturaDoMes("k", [...compras, estorno], MES)).toBe(c.total);
+  });
+  it("linhas da fatura (saldo e pagamentos, crédito, encargos) ficam fora das compras", () => {
+    const linha = (tipo: string, valor: number) => ({
+      ...compras[0],
+      id: tipo,
+      descricao: tipo,
+      valor,
+      parcelas: 1,
+      recorrente: false,
+      mesPrimeira: MES,
+      mesFim: null,
+      externoId: `conta|fatura|${MES}|${tipo}`,
+    });
+    const todas = [
+      ...compras,
+      linha("saldo", -R(500)),
+      linha("credito", R(140)),
+      linha("encargos", R(1)),
+    ];
+    const c = composicaoFatura({ id: "k" }, todas, MES);
+    expect(c).toMatchObject({
+      estornos: 0,
+      saldoAnterior: -R(500),
+      credito: R(140),
+      encargos: R(1),
+      total: R(6),
+      avulsas: R(45),
+    });
+    expect(faturaDoMes("k", todas, MES)).toBe(c.total);
   });
   it("recorrentes dos próximos meses", () => {
     const d = base();
