@@ -96,11 +96,15 @@ export interface TransacaoPluggy {
     purchaseDate?: string | null;
     /** Mês da fatura (AAAA-MM) em que esta cobrança cai. */
     billForecastDate?: string | null;
+    /** A fatura (id de /bills) em que o banco já pôs esta cobrança. */
+    billId?: string | null;
   } | null;
 }
 
 /** Fatura fechada, como o banco informa (total oficial). */
 export interface FaturaOficial {
+  /** Id da fatura na Pluggy (as transações apontam para ele em billId). */
+  id?: string;
   dueDate: string;
   totalAmount: number;
 }
@@ -732,7 +736,7 @@ function somarDias(iso: string, n: number) {
 }
 
 /** Compra (ou estorno) do cartão que entra no app. Pagamento da fatura não entra. */
-function ehCompra(t: TransacaoPluggy) {
+export function ehCompra(t: TransacaoPluggy) {
   if (t.type !== "CREDIT") return true;
   // No cartão, crédito que começa com "pagamento" é pagamento da fatura (o Inter
   // escreve "PAGAMENTO ON LINE" e ainda classifica como compra).

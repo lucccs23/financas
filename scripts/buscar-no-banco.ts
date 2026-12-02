@@ -17,6 +17,8 @@ import { normalizar as normalizarBanco } from "../src/lib/dados/operacoes";
 import {
   aplicarOpenFinance,
   conferirCartoes,
+  ehCompra,
+  emReais,
   type ConexaoBuscada,
   type ContaPluggy,
   type FaturaOficial,
@@ -316,13 +318,14 @@ async function buscar(cache: string) {
           proxima = pagina.next;
         }
         // Cartão: as faturas fechadas, para saber se sobrou saldo sem pagar.
-        let faturas: { dueDate: string; totalAmount: number }[] | undefined;
+        let faturas: FaturaOficial[] | undefined;
         if (conta.type === "CREDIT") {
           faturas = await pluggy<{
-            results: { dueDate: string; totalAmount: number }[];
+            results: { id: string; dueDate: string; totalAmount: number }[];
           }>(apiKey, `/bills?accountId=${conta.id}`)
             .then((r) =>
               r.results.map((f) => ({
+                id: f.id,
                 dueDate: f.dueDate,
                 totalAmount: f.totalAmount,
               })),
@@ -343,6 +346,7 @@ async function buscar(cache: string) {
       );
       if (process.env.DIAGNOSTICO) {
         diagnostico(conexao);
+        conciliacao(conexao);
         for (const { conta } of conexao.contas.filter(
           (c) => c.conta.type === "CREDIT",
         )) {
@@ -443,6 +447,90 @@ function diagnostico(conexao: ConexaoNoCache) {
           ` cat=${t.category ?? "-"} desc=${t.description.slice(0, 22)}`,
       );
     }
+  }
+}
+
+/**
+ * Conciliação (só com DIAGNOSTICO=1): por fatura oficial, o que o banco ligou
+ * a ela (billId), separado em compras, estornos e pagamentos, e se a regra
+ * "total anterior + compras − estornos − pagamentos" dá o total oficial.
+ * Os lançamentos sem fatura aparecem por rótulo (billForecastDate).
+ */
+function conciliacao(conexao: ConexaoNoCache) {
+  const r = (v: number) => v.toFixed(2);
+  for (const { conta, transacoes, faturas } of conexao.contas) {
+    if (conta.type !== "CREDIT") continue;
+    console.log(
+      `  conciliação ${conexao.banco} · ${conta.marketingName ?? conta.name}`,
+    );
+    const grupos = new Map<
+      string,
+      {
+        compras: number;
+        estornos: number;
+        pagos: number;
+        n: number;
+        rot: Set<string>;
+        de: string;
+        ate: string;
+        pend: number;
+      }
+    >();
+    for (const bruta of transacoes) {
+      const t = emReais(bruta);
+      const m = t.creditCardMetadata ?? {};
+      const chave = m.billId
+        ? `bill:${m.billId}`
+        : `rot:${m.billForecastDate ?? "?"}`;
+      const g = grupos.get(chave) ?? {
+        compras: 0,
+        estornos: 0,
+        pagos: 0,
+        n: 0,
+        rot: new Set(),
+        de: "9999",
+        ate: "0000",
+        pend: 0,
+      };
+      const v = Math.abs(t.amount);
+      if (t.type === "DEBIT") g.compras += t.amount;
+      else if (ehCompra(t)) g.estornos += v;
+      else g.pagos += v;
+      g.n++;
+      if (t.status === "PENDING") g.pend++;
+      g.rot.add(String(m.billForecastDate ?? "?"));
+      const dia = String(t.date).slice(0, 10);
+      if (dia < g.de) g.de = dia;
+      if (dia > g.ate) g.ate = dia;
+      grupos.set(chave, g);
+    }
+    const linha = (
+      nome: string,
+      g: NonNullable<ReturnType<typeof grupos.get>>,
+    ) =>
+      `${nome} n=${g.n}${g.pend ? ` (pend ${g.pend})` : ""} compras=${r(g.compras)} estornos=${r(g.estornos)} pagos=${r(g.pagos)} rot=${[...g.rot].join("/")} ${g.de}..${g.ate}`;
+    const oficiais = [...(faturas ?? [])].sort((a, b) =>
+      String(a.dueDate).localeCompare(String(b.dueDate)),
+    );
+    let anterior: number | null = null;
+    for (const f of oficiais) {
+      const g = f.id ? grupos.get(`bill:${f.id}`) : undefined;
+      const previsto =
+        anterior != null && g
+          ? anterior + g.compras - g.estornos - g.pagos
+          : null;
+      console.log(
+        `    fatura vence=${String(f.dueDate).slice(0, 10)} oficial=${r(f.totalAmount)}` +
+          (previsto != null
+            ? ` regra=${r(previsto)} dif=${r(f.totalAmount - previsto)}`
+            : "") +
+          (g ? ` · ${linha("", g)}` : " · sem lançamentos ligados"),
+      );
+      if (f.id) grupos.delete(`bill:${f.id}`);
+      anterior = f.totalAmount;
+    }
+    for (const [chave, g] of [...grupos].sort())
+      console.log(`    ${linha(chave.slice(0, 13), g)}`);
   }
 }
 
