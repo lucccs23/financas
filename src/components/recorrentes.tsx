@@ -10,7 +10,7 @@ import { formatar, porcento } from "@/lib/dinheiro";
 import { intervalo, mesEixo, nomeMes } from "@/lib/meses";
 import type { Cartao, Mes } from "@/lib/types";
 import { BarraFina, Colunas } from "./graficos";
-import { Painel, Ponto, TituloPainel } from "./ui";
+import { cx, Painel, Ponto, TituloPainel } from "./ui";
 
 export function RecorrentesProximos() {
   const { dados, mes, setMes } = useApp();
@@ -161,6 +161,41 @@ export function ComposicaoFatura({
               <span>− Estornos e créditos</span>
               <span className="font-medium text-good-text">
                 {formatar(-c.estornos)}
+              </span>
+            </li>
+          )}
+          {c.saldoAnterior !== 0 && (
+            <li className="flex justify-between gap-4 text-ink-2">
+              <span>
+                {c.saldoAnterior > 0
+                  ? "+ Sobra da fatura anterior"
+                  : "− Pago a mais (adiantado)"}
+              </span>
+              <span
+                className={cx(
+                  "font-medium",
+                  c.saldoAnterior < 0 ? "text-good-text" : "text-ink",
+                )}
+              >
+                {formatar(Math.abs(c.saldoAnterior))}
+              </span>
+            </li>
+          )}
+          {c.encargos !== 0 && (
+            <li className="flex justify-between gap-4 text-ink-2">
+              <span>
+                {c.encargos > 0 ? "+" : "−"} Encargos e ajustes do banco
+              </span>
+              <span className="font-medium text-ink">
+                {formatar(Math.abs(c.encargos))}
+              </span>
+            </li>
+          )}
+          {c.credito > 0 && (
+            <li className="flex justify-between gap-4 text-ink-2">
+              <span>Crédito que passa para a próxima fatura</span>
+              <span className="font-medium text-ink">
+                {formatar(c.credito)}
               </span>
             </li>
           )}

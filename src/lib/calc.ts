@@ -109,6 +109,21 @@ export const ehLinhaDaFatura = (c: Pick<Compra, "externoId">) =>
   /\|(fatura|saldo-anterior|ajuste-oficial)\|/.test(c.externoId ?? "");
 
 /**
+ * Que linha da fatura é: o saldo da anterior menos os pagamentos, o crédito
+ * que passa para a seguinte ou os encargos e ajustes do banco. Null: compra.
+ */
+export function tipoDaLinhaDaFatura(
+  c: Pick<Compra, "externoId">,
+): "saldo" | "credito" | "encargos" | null {
+  const id = c.externoId ?? "";
+  if (!ehLinhaDaFatura(c)) return null;
+  if (id.endsWith("|credito")) return "credito";
+  if (id.endsWith("|encargos") || id.includes("|ajuste-oficial|"))
+    return "encargos";
+  return "saldo";
+}
+
+/**
  * Em qual fatura cai uma compra feita na data informada.
  * Depois do fechamento, vai para a fatura seguinte. Quando o vencimento
  * é em dia menor ou igual ao fechamento, a fatura vence no mês seguinte.
