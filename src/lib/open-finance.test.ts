@@ -745,6 +745,28 @@ describe("Open Finance", () => {
       expect(faturaDoMes(id, d.compras, "2026-12")).toBe(7_000);
     });
 
+    it("fatura fechada em zero (paga antes de fechar) fica zerada", () => {
+      const d = base();
+
+      aplicarOpenFinance(
+        d,
+
+        conexao([
+          {
+            conta: cartaoSemFechamento("2026-12-09"),
+
+            transacoes: [compra("a", "2026-11-06", 120, "2026-12")],
+
+            faturas: [{ dueDate: "2026-12-09", totalAmount: 0 }],
+          },
+        ]),
+
+        "2026-12-02",
+      );
+
+      expect(faturaDoMes(d.cartoes[0].id, d.compras, "2026-12")).toBe(0);
+    });
+
     it('Inter: "PAGAMENTO ON LINE" é pagamento, mesmo classificado como compra', () => {
       const d = base();
       const pagamento = tx({

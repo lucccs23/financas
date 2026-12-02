@@ -846,9 +846,8 @@ export function ultimaFaturaFechada(
   const ultima = faturas
     .filter((f) => f.dueDate && Number.isFinite(f.totalAmount))
     .sort((a, b) => data(b.dueDate).localeCompare(data(a.dueDate)))[0];
-  // Alguns bancos (Mercado Pago) informam total zero em faturas que tiveram
-  // valor: zero não é confiável.
-  if (!ultima || !(ultima.totalAmount > 0)) return null;
+  // Total zero vale: é a fatura paga toda antes de fechar (pagamento adiantado).
+  if (!ultima || ultima.totalAmount < 0) return null;
   return {
     mes: data(ultima.dueDate).slice(0, 7),
     total: centavos(ultima.totalAmount),
