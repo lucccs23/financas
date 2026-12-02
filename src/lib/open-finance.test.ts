@@ -706,6 +706,45 @@ describe("Open Finance", () => {
       expect(pagas).toEqual(["2026-10", "2026-11"]);
     });
 
+    it("fatura fechada fica igual ao total oficial, mesmo com pagamento adiantado", () => {
+      const d = base();
+      const conta = cartaoSemFechamento("2026-12-07");
+      const pagamento = tx({
+        id: "pg",
+        date: "2026-11-15",
+        amount: 80,
+        type: "CREDIT",
+        description: "Pagamento recebido",
+        creditCardMetadata: { billForecastDate: "2026-12" },
+      });
+      const aplicar = () =>
+        aplicarOpenFinance(
+          d,
+          conexao([
+            {
+              conta,
+              transacoes: [
+                compra("a", "2026-11-03", 100, "2026-12"),
+                compra("b", "2026-11-10", 50, "2026-12"),
+                pagamento,
+              ],
+              // O banco fechou a fatura em 70: 150 de compras, 80 pagos antes.
+              faturas: [{ dueDate: "2026-12-07", totalAmount: 70 }],
+            },
+          ]),
+          "2026-12-01",
+        );
+      aplicar();
+      const id = d.cartoes[0].id;
+      expect(faturaDoMes(id, d.compras, "2026-12")).toBe(7_000);
+      // Rodar de novo não repete o ajuste.
+      aplicar();
+      expect(
+        d.compras.filter((c) => c.descricao.startsWith("Ajuste")),
+      ).toHaveLength(1);
+      expect(faturaDoMes(id, d.compras, "2026-12")).toBe(7_000);
+    });
+
     it('Inter: "PAGAMENTO ON LINE" é pagamento, mesmo classificado como compra', () => {
       const d = base();
       const pagamento = tx({
@@ -1011,6 +1050,23 @@ describe("fatura: moeda e saldo anterior", () => {
       valor: 40_470,
       rotulo: "nov/26",
     });
+  });
+
+  it("pago a mais na fatura vencida abate a seguinte", () => {
+    const pago = {
+      id: "p",
+      date: "2026-11-04",
+      description: "Pagamento recebido",
+      amount: -1500,
+      type: "CREDIT" as const,
+    };
+    const saldo = saldoNaoPago(
+      [{ dueDate: "2026-11-09", totalAmount: 1200.26 }],
+      [pago],
+      () => "2026-12",
+      "2026-11-12",
+    );
+    expect(saldo).toMatchObject({ proxima: "2026-12", valor: -29_974 });
   });
 
   it("fatura paga inteira, ou que ainda não venceu, não deixa saldo", () => {
