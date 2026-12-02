@@ -218,4 +218,17 @@ describe("fatura pela regra do banco", () => {
     });
     expect(r.faturas.map((f) => [f.mes, f.total])).toEqual([["2027-04", 5000]]);
   });
+
+  it("sem fatura oficial antes, pagamento não entra na conta (saldo anterior desconhecido)", () => {
+    const r = faturasDoCartao({
+      hoje: "2027-03-10",
+      cartao,
+      oficiais: [],
+      lancamentos: [
+        l("pagamento", "2027-03-07", 500, { rotulo: "2027-04" }),
+        l("compra", "2027-03-05", 30, { rotulo: "2027-04" }),
+      ],
+    });
+    expect(fatura(r, "2027-04").total).toBe(3000);
+  });
 });

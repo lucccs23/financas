@@ -13,13 +13,14 @@
 // - O banco diz (faturaId): vale o que ele diz. Exceção: alguns bancos ligam o
 //   pagamento à fatura que ele PAGA, e não à do ciclo em que foi feito. Isso se
 //   vê quando o pagamento ligado é posterior ao vencimento dessa fatura.
-// - Ainda sem fatura: pelo rótulo do banco (mês da fatura prevista), com o
+// - Ainda sem fatura (pagamento também): pelo rótulo do banco (mês da fatura prevista), com o
 //   deslocamento que as faturas fechadas mostram para este cartão.
 // - Sem rótulo, ou tarifa do banco (o rótulo dela vem trocado): pela data.
 //
 // Tudo em centavos. Mês da fatura = mês do vencimento (AAAA-MM).
 
 import { mesPrimeiraFatura } from "./calc";
+export { ehLinhaDaFatura, LINHA_DA_FATURA } from "./calc";
 import { addMes } from "./meses";
 import type { Cartao, Mes } from "./types";
 
@@ -180,7 +181,7 @@ export function faturasDoCartao(entrada: {
         l.tipo === "pagamento" && ligaAoQuePaga ? addMes(ligada, 1) : ligada;
     } else {
       mes =
-        l.rotulo && !l.tarifa && l.tipo !== "pagamento"
+        l.rotulo && !l.tarifa
           ? addMes(l.rotulo, deslocamento)
           : pelaData(l.data);
       if (pisoSemFatura) mes = maior(mes, pisoSemFatura);
@@ -212,6 +213,7 @@ export function faturasDoCartao(entrada: {
 
   const faturas: FaturaCalculada[] = [];
   let anteriorFatura: FaturaCalculada | null = null;
+  const ancoradas = new Set<Mes>();
   for (let mes = meses[0]; mes <= meses.at(-1)!; mes = addMes(mes, 1)) {
     const oficial = oficialDoMes.get(mes) ?? null;
     const pagamentos = pagos.get(mes) ?? 0;
@@ -241,7 +243,9 @@ export function faturasDoCartao(entrada: {
     }
     const pelaRegra = anterior - pagamentosDesta + lanc;
 
-    const primeira = !anteriorFatura;
+    // Sem um total oficial antes (na busca), o saldo anterior é desconhecido:
+    // a fatura fica só com os lançamentos, e pagamento não entra na conta.
+    const primeira = !anteriorFatura || !ancoradas.has(anteriorFatura.mes);
     let situacao: SituacaoDaFatura;
     if (oficial) situacao = "fechada";
     else if (mes < aberta) situacao = primeira ? "fechada" : "fechando";
@@ -267,6 +271,7 @@ export function faturasDoCartao(entrada: {
     };
     f.encargos = f.total - (f.anterior - f.pagamentos + f.lancamentos);
     faturas.push(f);
+    if (oficial || !primeira) ancoradas.add(mes);
     anteriorFatura = f;
   }
   return { faturas, mesDe };

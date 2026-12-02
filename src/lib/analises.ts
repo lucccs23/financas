@@ -7,7 +7,7 @@
 // contam pela data. Pagamento de fatura, dinheiro entre contas suas e o que
 // você tirou do resumo ficam fora (já contam por outro lado).
 
-import { comprasDaFatura } from "./calc";
+import { comprasDaFatura, ehLinhaDaFatura } from "./calc";
 import { addMes } from "./meses";
 import type { Dados, Id, Mes } from "./types";
 
@@ -82,6 +82,8 @@ export function gastosDoPeriodo(
     const vistas = new Set<string>();
     for (const fatura of faturas) {
       for (const l of comprasDaFatura(cartao.id, dados.compras, fatura)) {
+        // Saldo anterior, pagamentos e encargos da fatura não são gasto.
+        if (ehLinhaDaFatura(l.compra)) continue;
         // Compra à vista: conta uma vez, na data dela (a fatura não importa).
         // Parcela: a 1ª conta na data da compra; as outras, no mês antes da fatura.
         // Assinatura cobra todo mês: cada cobrança conta no mês antes da fatura.
