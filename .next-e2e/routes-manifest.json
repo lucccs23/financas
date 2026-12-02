@@ -1,0 +1,147 @@
+{
+  "version": 3,
+  "pages404": true,
+  "appType": "app",
+  "caseSensitive": false,
+  "basePath": "",
+  "redirects": [
+    {
+      "source": "/:path+/",
+      "destination": "/:path+",
+      "internal": true,
+      "priority": true,
+      "statusCode": 308,
+      "regex": "^(?:/((?:[^/]+?)(?:/(?:[^/]+?))*))/$"
+    }
+  ],
+  "headers": [],
+  "onMatchHeaders": [],
+  "rewrites": {
+    "beforeFiles": [],
+    "afterFiles": [],
+    "fallback": []
+  },
+  "dynamicRoutes": [],
+  "staticRoutes": [
+    {
+      "page": "/",
+      "regex": "^/(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/(?:/)?$"
+    },
+    {
+      "page": "/_global-error",
+      "regex": "^/_global\\-error(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_global\\-error(?:/)?$"
+    },
+    {
+      "page": "/_not-found",
+      "regex": "^/_not\\-found(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/_not\\-found(?:/)?$"
+    },
+    {
+      "page": "/analises",
+      "regex": "^/analises(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/analises(?:/)?$"
+    },
+    {
+      "page": "/api/dados",
+      "regex": "^/api/dados(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/dados(?:/)?$"
+    },
+    {
+      "page": "/api/endereco",
+      "regex": "^/api/endereco(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/api/endereco(?:/)?$"
+    },
+    {
+      "page": "/apple-icon.png",
+      "regex": "^/apple\\-icon\\.png(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/apple\\-icon\\.png(?:/)?$"
+    },
+    {
+      "page": "/carteiras",
+      "regex": "^/carteiras(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/carteiras(?:/)?$"
+    },
+    {
+      "page": "/cartoes",
+      "regex": "^/cartoes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/cartoes(?:/)?$"
+    },
+    {
+      "page": "/casa",
+      "regex": "^/casa(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/casa(?:/)?$"
+    },
+    {
+      "page": "/contas",
+      "regex": "^/contas(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/contas(?:/)?$"
+    },
+    {
+      "page": "/favicon.ico",
+      "regex": "^/favicon\\.ico(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/favicon\\.ico(?:/)?$"
+    },
+    {
+      "page": "/fluxo",
+      "regex": "^/fluxo(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/fluxo(?:/)?$"
+    },
+    {
+      "page": "/manifest.webmanifest",
+      "regex": "^/manifest\\.webmanifest(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/manifest\\.webmanifest(?:/)?$"
+    },
+    {
+      "page": "/renda",
+      "regex": "^/renda(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/renda(?:/)?$"
+    },
+    {
+      "page": "/reserva",
+      "regex": "^/reserva(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/reserva(?:/)?$"
+    },
+    {
+      "page": "/transacoes",
+      "regex": "^/transacoes(?:/)?$",
+      "routeKeys": {},
+      "namedRegex": "^/transacoes(?:/)?$"
+    }
+  ],
+  "dataRoutes": [],
+  "rsc": {
+    "header": "rsc",
+    "varyHeader": "rsc, next-router-state-tree, next-router-prefetch, next-router-segment-prefetch",
+    "prefetchHeader": "next-router-prefetch",
+    "didPostponeHeader": "x-nextjs-postponed",
+    "contentTypeHeader": "text/x-component",
+    "suffix": ".rsc",
+    "prefetchSegmentHeader": "next-router-segment-prefetch",
+    "prefetchSegmentSuffix": ".segment.rsc",
+    "prefetchSegmentDirSuffix": ".segments",
+    "clientParamParsing": false,
+    "dynamicRSCPrerender": false
+  },
+  "rewriteHeaders": {
+    "pathHeader": "x-nextjs-rewritten-path",
+    "queryHeader": "x-nextjs-rewritten-query"
+  }
+}

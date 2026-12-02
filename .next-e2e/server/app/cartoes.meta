@@ -1,0 +1,34 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/cartoes/layout,_N_T_/cartoes/page,_N_T_/cartoes"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/cartoes/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/5533f28ca0a4a600744493161dd107f0a07eb1577c4a73986c53155cb2bb8186/$/cartoes",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/cartoes/page"
+    },
+    "isFallback": false
+  }
+}

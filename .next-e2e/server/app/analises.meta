@@ -1,0 +1,34 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/analises/layout,_N_T_/analises/page,_N_T_/analises"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/analises/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/7b444a0657193b42a9a56b54d1d9af5d8b9224503ea4dfed754e0898b8e2ee48/$/analises",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/analises/page"
+    },
+    "isFallback": false
+  }
+}

@@ -711,7 +711,7 @@ describe("Open Finance", () => {
       const pagamento = tx({
         id: "pg",
         date: "2026-10-31",
-        amount: 133.82,
+        amount: 55.5,
         type: "CREDIT",
         description: "PAGAMENTO ON LINE",
         category: "Shopping",
@@ -724,20 +724,20 @@ describe("Open Finance", () => {
           {
             conta: cartaoSemFechamento("2026-11-07"),
             transacoes: [
-              compra("a", "2026-11-05", 571.6, "2026-11"),
+              compra("a", "2026-11-05", 210.6, "2026-11"),
               pagamento,
             ],
           },
         ]),
         HOJE2,
       );
-      expect(d.compras.map((c) => c.valor)).toEqual([57_160]);
+      expect(d.compras.map((c) => c.valor)).toEqual([21_060]);
 
       // Se uma versão anterior tinha gravado o pagamento como estorno, ele sai.
       d.compras.push({
         ...d.compras[0],
         id: "velho",
-        valor: -13_382,
+        valor: -5_550,
         mesPrimeira: "2026-11",
         externoId: "pg",
       });
@@ -747,14 +747,14 @@ describe("Open Finance", () => {
           {
             conta: cartaoSemFechamento("2026-11-07"),
             transacoes: [
-              compra("a", "2026-11-05", 571.6, "2026-11"),
+              compra("a", "2026-11-05", 210.6, "2026-11"),
               pagamento,
             ],
           },
         ]),
         HOJE2,
       );
-      expect(d.compras.map((c) => c.valor)).toEqual([57_160]);
+      expect(d.compras.map((c) => c.valor)).toEqual([21_060]);
     });
 
     it("parcelada lançada à mão não aparece em dobro quando as parcelas do banco chegam", () => {

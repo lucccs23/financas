@@ -1,0 +1,34 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/fluxo/layout,_N_T_/fluxo/page,_N_T_/fluxo"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/fluxo/__PAGE__"
+  ],
+  "prefetchHints": {
+    "hints": 64,
+    "slots": {
+      "children": {
+        "hints": 96,
+        "slots": {
+          "children": {
+            "hints": 160,
+            "slots": null
+          }
+        }
+      }
+    }
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/6873570b58c55f40f80c597a399b1e7adb6d0e560a440209eefdb89f86c98e12/$/fluxo",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/fluxo/page"
+    },
+    "isFallback": false
+  }
+}
